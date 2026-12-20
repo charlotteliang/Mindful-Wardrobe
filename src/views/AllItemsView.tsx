@@ -7,12 +7,12 @@ import { ManageBrandsDialog } from '../components/ManageBrandsDialog';
 import { DataManagementDialog } from '../components/DataManagementDialog';
 import { ConfirmationModal } from '../components/ConfirmationModal';
 import { WardrobeItem, UseCase } from '../types';
-import { Edit2, Trash2, Search, Filter, Tag, Copy, Database, RotateCcw, Palette, Check } from 'lucide-react';
+import { Edit2, Trash2, Search, Filter, Tag, Copy, Database, RotateCcw, Palette, Check, FileSpreadsheet, Loader2, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getColorValue } from '../constants';
 
 export function AllItemsView() {
-  const { items, removeItem, addItem } = useWardrobe();
+  const { items, removeItem, addItem, openWardrobeSheet, isSheetLoading, sheetError } = useWardrobe();
   const [editingItem, setEditingItem] = useState<WardrobeItem | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [isDataManagementOpen, setIsDataManagementOpen] = useState(false);
@@ -97,10 +97,23 @@ export function AllItemsView() {
     <div className="space-y-6 pb-24">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h1 className="text-3xl font-serif font-medium text-stone-900">All Items</h1>
-        <Button variant="outline" onClick={() => setIsDataManagementOpen(true)} className="gap-2 text-stone-600 border-stone-200">
-          <Database className="h-4 w-4" /> Backup / Import
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={openWardrobeSheet} disabled={isSheetLoading} className="gap-2 text-stone-600 border-stone-200">
+            {isSheetLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileSpreadsheet className="h-4 w-4" />}
+            {isSheetLoading ? 'Updating Sheet…' : 'View in Google Sheets'}
+          </Button>
+          <Button variant="outline" onClick={() => setIsDataManagementOpen(true)} className="gap-2 text-stone-600 border-stone-200">
+            <Database className="h-4 w-4" /> Backup / Import
+          </Button>
+        </div>
       </div>
+
+      {sheetError && (
+        <div className="p-3 bg-red-50 text-red-700 text-sm rounded-md flex items-start gap-2">
+          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+          <span>{sheetError}</span>
+        </div>
+      )}
 
       <div className="bg-stone-50/50 p-4 rounded-xl border border-stone-200/60 space-y-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -274,49 +287,50 @@ export function AllItemsView() {
       <div className="rounded-md border border-stone-200 bg-white overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-left">
-            <thead className="bg-stone-50 text-stone-500 font-medium border-b border-stone-200">
+            <thead className="bg-stone-50 text-stone-500 font-medium border-b border-stone-200 whitespace-nowrap">
               <tr>
-                <th className="px-4 py-3">Category</th>
-                <th className="px-4 py-3">Sub Category</th>
-                <th className="px-4 py-3">Brand</th>
-                <th className="px-4 py-3 w-24">Color</th>
-                <th className="px-4 py-3">Pattern</th>
-                <th className="px-4 py-3 w-20">Qty</th>
-                <th className="px-4 py-3">Use Case</th>
-                <th className="px-4 py-3">Tags</th>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="px-2.5 py-2">Category</th>
+                <th className="px-2.5 py-2">Sub Category</th>
+                <th className="px-2.5 py-2">Brand</th>
+                <th className="px-2.5 py-2 w-16">Color</th>
+                <th className="px-2.5 py-2">Pattern</th>
+                <th className="px-2.5 py-2 w-12">Qty</th>
+                <th className="px-2.5 py-2">Use Case</th>
+                <th className="px-2.5 py-2">Tags</th>
+                <th className="px-2.5 py-2 whitespace-nowrap">Added</th>
+                <th className="px-2.5 py-2 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
               {filteredItems.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-8 text-center text-stone-500">
+                  <td colSpan={10} className="px-4 py-8 text-center text-stone-500">
                     No items found.
                   </td>
                 </tr>
               ) : (
                 filteredItems.map((item) => (
                   <tr key={item.id} className="hover:bg-stone-50/50 transition-colors">
-                    <td className="px-4 py-3 font-medium text-stone-900">{item.category}</td>
-                    <td className="px-4 py-3">{item.subCategory}</td>
-                    <td className="px-4 py-3 text-stone-500">{item.brand || '-'}</td>
-                    <td className="px-4 py-3">
+                    <td className="px-2.5 py-2 font-medium text-stone-900">{item.category}</td>
+                    <td className="px-2.5 py-2">{item.subCategory}</td>
+                    <td className="px-2.5 py-2 text-stone-500">{item.brand || '-'}</td>
+                    <td className="px-2.5 py-2">
                       <div className="flex items-center gap-2" title={item.color}>
                         <div 
-                          className="h-10 w-20 rounded-md border border-stone-200 shadow-sm" 
+                          className="h-7 w-12 rounded-md border border-stone-200 shadow-sm" 
                           style={{ backgroundColor: getColorValue(item.color) }} 
                         />
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-stone-600">{item.pattern}</td>
-                    <td className="px-4 py-3 font-mono font-bold text-stone-900">
+                    <td className="px-2.5 py-2 text-stone-600 whitespace-nowrap">{item.pattern}</td>
+                    <td className="px-2.5 py-2 font-mono font-bold text-stone-900">
                       {item.quantity || 1}
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1">
+                    <td className="px-2.5 py-2">
+                      <div className="flex flex-wrap gap-1 max-w-[110px]">
                         {item.useCases?.map(uc => (
                           <span key={uc} className={cn(
-                            "inline-flex items-center rounded-full px-2 py-1 text-xs font-medium ring-1 ring-inset",
+                            "inline-flex items-center rounded-full px-2 py-0.5 text-xs whitespace-nowrap font-medium ring-1 ring-inset",
                             uc === 'Work' ? "bg-blue-50 text-blue-700 ring-blue-600/20" :
                             uc === 'Fun' ? "bg-pink-50 text-pink-700 ring-pink-600/20" :
                             uc === 'Active' ? "bg-orange-50 text-orange-700 ring-orange-600/20" :
@@ -327,17 +341,22 @@ export function AllItemsView() {
                         ))}
                       </div>
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1">
+                    <td className="px-2.5 py-2">
+                      <div className="flex flex-wrap gap-1 max-w-[150px]">
                         {item.tags?.map(tag => (
-                          <span key={tag} className="inline-flex items-center rounded-md bg-stone-100 px-2 py-1 text-xs font-medium text-stone-600 ring-1 ring-inset ring-stone-500/10">
+                          <span key={tag} className="inline-flex items-center rounded-md bg-stone-100 px-1.5 py-0.5 text-xs font-medium text-stone-600 ring-1 ring-inset ring-stone-500/10">
                             {tag}
                           </span>
                         ))}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex justify-end gap-2">
+                    <td className="px-2.5 py-2 text-stone-500 whitespace-nowrap">
+                      {item.createdAt
+                        ? new Date(item.createdAt).getFullYear()
+                        : '-'}
+                    </td>
+                    <td className="px-2.5 py-2 text-right">
+                      <div className="flex justify-end gap-1">
                         <Button 
                           variant="ghost" 
                           size="icon" 

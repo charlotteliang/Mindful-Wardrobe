@@ -16,6 +16,13 @@ interface AddItemFormProps {
 
 const MAX_PALETTE_SIZE = 23;
 
+// Format a timestamp as YYYY-MM-DD in local time, for <input type="date">
+const toDateInputValue = (ts: number) => {
+  const d = new Date(ts);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
   const { addItem, updateItem, categories, items } = useWardrobe();
   const [category, setCategory] = useState(initialItem?.category || '');
@@ -40,6 +47,8 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
   const [quantity, setQuantity] = useState(initialItem?.quantity || 1);
   const [tags, setTags] = useState<string[]>(initialItem?.tags || []);
   const [tagInput, setTagInput] = useState('');
+  const initialDateAdded = initialItem?.createdAt ? toDateInputValue(initialItem.createdAt) : '';
+  const [dateAdded, setDateAdded] = useState(initialDateAdded);
 
   // Derive all unique tags from existing items
   const allExistingTags = useMemo(() => {
@@ -102,6 +111,11 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
           pattern,
           quantity,
           tags,
+          // Only overwrite the timestamp if the date was actually changed.
+          // Use local noon so the date doesn't shift across time zones.
+          ...(dateAdded && dateAdded !== initialDateAdded
+            ? { createdAt: new Date(`${dateAdded}T12:00:00`).getTime() }
+            : {}),
         });
       } else {
         await addItem({
@@ -530,6 +544,20 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
               </Button>
             </div>
           </div>
+
+          {initialItem && (
+            <div className="space-y-2">
+              <Label htmlFor="dateAdded">Date Added</Label>
+              <Input
+                id="dateAdded"
+                type="date"
+                value={dateAdded}
+                max={toDateInputValue(Date.now())}
+                onChange={(e) => setDateAdded(e.target.value)}
+                className="w-44"
+              />
+            </div>
+          )}
 
           <div className="pt-4 flex flex-col gap-3">
             {error && (

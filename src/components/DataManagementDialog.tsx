@@ -4,6 +4,7 @@ import { Button } from './ui/button';
 import { X, Download, Upload, FileJson, FileSpreadsheet, AlertTriangle } from 'lucide-react';
 import { motion } from 'motion/react';
 import { WardrobeItem, UseCase } from '../types';
+import { formatDateTimeForExport, parseDateAdded } from '../lib/dates';
 
 interface DataManagementDialogProps {
   onClose: () => void;
@@ -18,6 +19,26 @@ export function DataManagementDialog({ onClose }: DataManagementDialogProps) {
   const [isProcessing, setIsProcessing] = useState(false);
 
   const combinedProcessing = isProcessing || contextIsImporting;
+
+  // Work out an imported item's date added. If the file has no usable date,
+  // keep the date of the existing item with the same ID, otherwise use now.
+  // Returns whether the file's date value was present but unreadable.
+  const resolveDateAdded = (item: any, rawValue: unknown): boolean => {
+    const parsed = parseDateAdded(rawValue);
+    const hadValue = rawValue !== undefined && rawValue !== null && String(rawValue).trim() !== '';
+    if (parsed !== undefined) {
+      item.createdAt = parsed;
+      return false;
+    }
+    const existing = item.id ? items.find(i => i.id === item.id) : undefined;
+    item.createdAt = existing?.createdAt || Date.now();
+    return hadValue;
+  };
+
+  const dateWarning = (count: number) =>
+    count > 0
+      ? ` ${count} item${count === 1 ? ' had a date' : 's had dates'} that couldn't be read; kept the existing date or used today.`
+      : '';
 
   const handleExportJSON = () => {
     setIsProcessing(true);
@@ -43,7 +64,7 @@ export function DataManagementDialog({ onClose }: DataManagementDialogProps) {
     setIsProcessing(true);
     try {
       // Define headers based on table view
-      const headers = ['Category', 'Sub Category', 'Brand', 'Color', 'Pattern', 'Qty', 'Use Case', 'Tags', 'ID', 'Created At'];
+      const headers = ['Category', 'Sub Category', 'Brand', 'Color', 'Pattern', 'Qty', 'Use Case', 'Tags', 'Date Added', 'ID'];
       
       // Convert items to CSV rows
       const rows = items.map(item => {
@@ -56,8 +77,8 @@ export function DataManagementDialog({ onClose }: DataManagementDialogProps) {
           item.quantity || 1,
           `"${item.useCases?.join('|') || ''}"`, // Join array with pipe
           `"${item.tags?.join('|') || ''}"`,
+          item.createdAt ? formatDateTimeForExport(item.createdAt) : '',
           item.id,
-          item.createdAt
         ].join(',');
       });
       
@@ -84,6 +105,10 @@ export function DataManagementDialog({ onClose }: DataManagementDialogProps) {
     setSuccess(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
+      // Set accept imperatively too — setImportMode's re-render (which drives the
+      // JSX accept attribute below) hasn't happened yet by the time click() fires,
+      // so relying on state alone opens the picker with the previous mode's filter.
+      fileInputRef.current.accept = mode === 'json' ? '.json' : '.csv';
       fileInputRef.current.click();
     }
   };
@@ -107,8 +132,15 @@ export function DataManagementDialog({ onClose }: DataManagementDialogProps) {
         const valid = data.every(i => i.category && i.subCategory && i.color);
         if (!valid) throw new Error('Invalid JSON: Missing required fields in some items (Category, SubCategory, Color)');
         
-        await importItems(data as WardrobeItem[], 'replace');
-        setSuccess(`Successfully imported ${data.length} items from JSON!`);
+        let unreadableDates = 0;
+        const prepared = data.map((raw: any) => {
+          const { dateAdded, ...item } = raw;
+          if (resolveDateAdded(item, item.createdAt ?? dateAdded)) unreadableDates++;
+          return item;
+        });
+
+        await importItems(prepared as WardrobeItem[], 'replace');
+        setSuccess(`Successfully imported ${data.length} items from JSON!${dateWarning(unreadableDates)}`);
       } 
       else if (importMode === 'csv') {
         const lines = text.split('\n').map(l => l.trim()).filter(l => l);
@@ -124,6 +156,7 @@ export function DataManagementDialog({ onClose }: DataManagementDialogProps) {
         }
 
         const newItems: WardrobeItem[] = [];
+        let unreadableDates = 0;
         
         for (let i = 1; i < lines.length; i++) {
           const values: string[] = [];
@@ -158,7 +191,7 @@ export function DataManagementDialog({ onClose }: DataManagementDialogProps) {
              else if (lowerH === 'quantity' || lowerH === 'qty') key = 'quantity';
              else if (lowerH === 'usecase' || lowerH === 'usecases') key = 'useCases';
              else if (lowerH === 'tag' || lowerH === 'tags') key = 'tags';
-             else if (lowerH === 'createdat') key = 'createdAt';
+             else if (['createdat', 'dateadded', 'addedon', 'added', 'date'].includes(lowerH)) key = 'createdAt';
              else if (lowerH === 'id') key = 'id';
              
              item[key] = cleanValues[index];
@@ -175,13 +208,8 @@ export function DataManagementDialog({ onClose }: DataManagementDialogProps) {
           item.subCategory = item.subCategory || 'Other';
           item.color = item.color || 'Unknown';
 
-          // Ensure createdAt is a number
-          if (item.createdAt) {
-            const parsedDate = Number(item.createdAt);
-            item.createdAt = isNaN(parsedDate) ? Date.now() : parsedDate;
-          } else {
-            item.createdAt = Date.now();
-          }
+          // Date added: accepts timestamps, "YYYY-MM-DD", "YYYY-MM-DD HH:mm:ss", etc.
+          if (resolveDateAdded(item, item.createdAt)) unreadableDates++;
 
           // Ensure pattern is valid or default to 'Solid'
           const validPatterns = ['Solid', 'Stripes', 'Florals', 'Plaids', 'Herringbone', 'Polka Dots', 'Checked', 'Sparkles'];
@@ -219,7 +247,7 @@ export function DataManagementDialog({ onClose }: DataManagementDialogProps) {
         }
         
         await importItems(newItems, 'replace');
-        setSuccess(`Successfully imported ${newItems.length} items from CSV!`);
+        setSuccess(`Successfully imported ${newItems.length} items from CSV!${dateWarning(unreadableDates)}`);
       }
     } catch (err) {
       console.error(err);

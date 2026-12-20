@@ -31,6 +31,10 @@ try {
 export const db = dbInstance;
 
 export const googleProvider = new GoogleAuthProvider();
+// Narrow, non-sensitive scope: lets the app create/read/write spreadsheets it creates
+// itself in the user's Drive (used for the "View in Google Sheets" export), without
+// requesting broad access to the user's existing Sheets/Drive files.
+googleProvider.addScope('https://www.googleapis.com/auth/drive.file');
 
-export { signInWithPopup, signOut, onAuthStateChanged, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDoc, getDocFromServer, deleteField, writeBatch };
+export { signInWithPopup, signOut, onAuthStateChanged, GoogleAuthProvider, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDoc, getDocFromServer, deleteField, writeBatch };
 export type { User };
