@@ -29,6 +29,9 @@ export const COLOR_MAP: Record<string, string> = PRESET_COLORS.reduce((acc, c) =
   return acc;
 }, {} as Record<string, string>);
 
+export const PRESET_PATTERNS = ['Solid', 'Stripes', 'Florals', 'Plaids', 'Herringbone', 'Polka Dots', 'Checked', 'Sparkles'];
+export const MAX_PATTERN_LENGTH = 40;
+
 export const CATEGORY_ORDER = ['Tops', 'Bottoms', 'Outerwear', 'Shoes', 'Dresses'];
 
 export const getColorValue = (color: string) => {

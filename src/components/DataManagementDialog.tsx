@@ -5,6 +5,7 @@ import { X, Download, Upload, FileJson, FileSpreadsheet, AlertTriangle } from 'l
 import { motion } from 'motion/react';
 import { WardrobeItem, UseCase } from '../types';
 import { formatDateTimeForExport, parseDateAdded } from '../lib/dates';
+import { MAX_PATTERN_LENGTH } from '../constants';
 
 interface DataManagementDialogProps {
   onClose: () => void;
@@ -211,11 +212,8 @@ export function DataManagementDialog({ onClose }: DataManagementDialogProps) {
           // Date added: accepts timestamps, "YYYY-MM-DD", "YYYY-MM-DD HH:mm:ss", etc.
           if (resolveDateAdded(item, item.createdAt)) unreadableDates++;
 
-          // Ensure pattern is valid or default to 'Solid'
-          const validPatterns = ['Solid', 'Stripes', 'Florals', 'Plaids', 'Herringbone', 'Polka Dots', 'Checked', 'Sparkles'];
-          if (!item.pattern || !validPatterns.includes(item.pattern)) {
-            item.pattern = 'Solid';
-          }
+          // Pattern is free-form; default to 'Solid' if empty
+          item.pattern = (item.pattern || '').trim().slice(0, MAX_PATTERN_LENGTH) || 'Solid';
 
           // Ensure quantity is a number
           if (item.quantity !== undefined) {

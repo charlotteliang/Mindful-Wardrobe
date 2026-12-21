@@ -7,7 +7,7 @@ import { ManageBrandsDialog } from '../components/ManageBrandsDialog';
 import { DataManagementDialog } from '../components/DataManagementDialog';
 import { ConfirmationModal } from '../components/ConfirmationModal';
 import { WardrobeItem, UseCase } from '../types';
-import { Edit2, Trash2, Search, Filter, Tag, Copy, Database, RotateCcw, Palette, Check, FileSpreadsheet, Loader2, AlertTriangle } from 'lucide-react';
+import { Edit2, Trash2, Search, Filter, Tag, Copy, Database, RotateCcw, Palette, Check, FileSpreadsheet, Loader2, AlertTriangle, Calendar } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { getColorValue } from '../constants';
 
@@ -23,6 +23,7 @@ export function AllItemsView() {
   const [tagFilter, setTagFilter] = useState<string | 'All'>('All');
   const [colorFilter, setColorFilter] = useState<string | 'All'>('All');
   const [patternFilter, setPatternFilter] = useState<WardrobeItem['pattern'] | 'All'>('All');
+  const [yearFilter, setYearFilter] = useState<string | 'All'>('All');
   const [isColorDropdownOpen, setIsColorDropdownOpen] = useState(false);
 
   const uniqueBrands = useMemo(() => {
@@ -50,6 +51,13 @@ export function AllItemsView() {
     return Array.from(new Set(patterns)).sort();
   }, [items]);
   
+  const uniqueYears = useMemo(() => {
+    const years = items
+      .filter(i => i.createdAt)
+      .map(i => String(new Date(i.createdAt).getFullYear()));
+    return Array.from(new Set(years)).sort((a, b) => Number(b) - Number(a));
+  }, [items]);
+
   const filteredItems = items.filter(item => {
     const matchesSearch = 
       item.category.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -65,8 +73,9 @@ export function AllItemsView() {
     const matchesTag = tagFilter === 'All' || item.tags?.includes(tagFilter);
     const matchesColor = colorFilter === 'All' || item.color === colorFilter;
     const matchesPattern = patternFilter === 'All' || item.pattern === patternFilter;
+    const matchesYear = yearFilter === 'All' || (!!item.createdAt && String(new Date(item.createdAt).getFullYear()) === yearFilter);
     
-    return matchesSearch && matchesUseCase && matchesBrand && matchesSubCategory && matchesTag && matchesColor && matchesPattern;
+    return matchesSearch && matchesUseCase && matchesBrand && matchesSubCategory && matchesTag && matchesColor && matchesPattern && matchesYear;
   }).sort((a, b) => (b.quantity || 1) - (a.quantity || 1));
 
   const resetFilters = () => {
@@ -77,9 +86,10 @@ export function AllItemsView() {
     setTagFilter('All');
     setColorFilter('All');
     setPatternFilter('All');
+    setYearFilter('All');
   };
 
-  const isFiltered = searchTerm !== '' || useCaseFilter !== 'All' || brandFilter !== 'All' || subCategoryFilter !== 'All' || tagFilter !== 'All' || colorFilter !== 'All' || patternFilter !== 'All';
+  const isFiltered = searchTerm !== '' || useCaseFilter !== 'All' || brandFilter !== 'All' || subCategoryFilter !== 'All' || tagFilter !== 'All' || colorFilter !== 'All' || patternFilter !== 'All' || yearFilter !== 'All';
 
   const handleDelete = async () => {
     if (itemToDelete) {
@@ -264,8 +274,22 @@ export function AllItemsView() {
                 className="pl-9 pr-8 h-10 rounded-lg border border-stone-200 bg-white text-sm text-stone-600 focus:outline-none focus:ring-2 focus:ring-stone-100 appearance-none min-w-[140px]"
               >
                 <option value="All">All Patterns</option>
-                {['Solid', 'Stripes', 'Florals', 'Plaids', 'Herringbone', 'Polka Dots', 'Checked', 'Sparkles'].map(p => (
+                {uniquePatterns.map(p => (
                   <option key={p} value={p}>{p}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="relative">
+              <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-stone-400" />
+              <select
+                value={yearFilter}
+                onChange={(e) => setYearFilter(e.target.value)}
+                className="pl-9 pr-8 h-10 rounded-lg border border-stone-200 bg-white text-sm text-stone-600 focus:outline-none focus:ring-2 focus:ring-stone-100 appearance-none min-w-[140px]"
+              >
+                <option value="All">All Years Added</option>
+                {uniqueYears.map(year => (
+                  <option key={year} value={year}>{year}</option>
                 ))}
               </select>
             </div>

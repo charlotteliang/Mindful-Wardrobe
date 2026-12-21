@@ -7,7 +7,7 @@ import { UseCase, WardrobeItem } from '../types';
 import { X, Check, Plus, Palette } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '@/lib/utils';
-import { PRESET_COLORS } from '../constants';
+import { PRESET_COLORS, PRESET_PATTERNS, MAX_PATTERN_LENGTH } from '../constants';
 
 interface AddItemFormProps {
   onClose: () => void;
@@ -44,6 +44,7 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
   const [color, setColor] = useState(initialItem?.color || '');
   const [isCustomColor, setIsCustomColor] = useState(false);
   const [pattern, setPattern] = useState<WardrobeItem['pattern']>(initialItem?.pattern || 'Solid');
+  const [isNewPattern, setIsNewPattern] = useState(false);
   const [quantity, setQuantity] = useState(initialItem?.quantity || 1);
   const [tags, setTags] = useState<string[]>(initialItem?.tags || []);
   const [tagInput, setTagInput] = useState('');
@@ -71,6 +72,15 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
     return Array.from(new Set(subs)).sort();
   }, [category, isNewCategory, items]);
 
+  // Presets first, then any custom patterns already used in the wardrobe
+  const availablePatterns = useMemo(() => {
+    const custom = items
+      .map(i => i.pattern)
+      .filter(p => p && !PRESET_PATTERNS.includes(p));
+    if (initialItem?.pattern && !PRESET_PATTERNS.includes(initialItem.pattern)) custom.push(initialItem.pattern);
+    return [...PRESET_PATTERNS, ...Array.from(new Set(custom)).sort()];
+  }, [items, initialItem]);
+
   // Derive available brands from all items
   const availableBrands = useMemo(() => {
     const brands = items
@@ -96,6 +106,7 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (useCases.length === 0) return;
+    const finalPattern = pattern.trim() || 'Solid';
 
     setIsSubmitting(true);
     setError(null);
@@ -108,7 +119,7 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
           useCases,
           brand: brand || "", // Ensure brand is at least an empty string, not undefined
           color,
-          pattern,
+          pattern: finalPattern,
           quantity,
           tags,
           // Only overwrite the timestamp if the date was actually changed.
@@ -124,7 +135,7 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
           useCases,
           brand: brand || "", // Ensure brand is at least an empty string, not undefined
           color,
-          pattern,
+          pattern: finalPattern,
           quantity,
           tags,
         });
@@ -436,14 +447,14 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
           <div className="space-y-2">
             <Label>Pattern</Label>
             <div className="flex flex-wrap gap-2">
-              {(['Solid', 'Stripes', 'Florals', 'Plaids', 'Herringbone', 'Polka Dots', 'Checked', 'Sparkles'] as WardrobeItem['pattern'][]).map((p) => (
+              {availablePatterns.map((p) => (
                 <button
                   key={p}
                   type="button"
-                  onClick={() => setPattern(p)}
+                  onClick={() => { setPattern(p); setIsNewPattern(false); }}
                   className={cn(
                     "px-3 py-1.5 rounded-md text-xs font-medium transition-all border",
-                    pattern === p
+                    pattern === p && !isNewPattern
                       ? "bg-stone-900 text-white border-stone-900"
                       : "bg-white text-stone-500 border-stone-200 hover:border-stone-400"
                   )}
@@ -451,7 +462,35 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
                   {p}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => { setIsNewPattern(true); setPattern(''); }}
+                className={cn(
+                  "px-3 py-1.5 rounded-md text-xs font-medium transition-all border border-dashed",
+                  isNewPattern
+                    ? "bg-stone-900 text-white border-stone-900"
+                    : "bg-white text-stone-500 border-stone-300 hover:border-stone-400"
+                )}
+              >
+                + New Pattern
+              </button>
             </div>
+            {isNewPattern && (
+              <div className="flex gap-2">
+                <Input
+                  id="newPattern"
+                  value={pattern}
+                  onChange={(e) => setPattern(e.target.value)}
+                  placeholder="e.g. Animal Print, Paisley"
+                  maxLength={MAX_PATTERN_LENGTH}
+                  required
+                  autoFocus
+                />
+                <Button type="button" variant="ghost" onClick={() => { setIsNewPattern(false); setPattern(initialItem?.pattern || 'Solid'); }}>
+                  Cancel
+                </Button>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">
