@@ -1,9 +1,10 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { WardrobeItem, UseCase } from '../types';
-import { 
-  auth, db, googleProvider, signInWithPopup, signOut, onAuthStateChanged, User,
+import {
+  auth, db, googleProvider, signInWithPopup, signOut, onAuthStateChanged, User, GoogleAuthProvider,
   collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, getDoc, writeBatch
 } from '../firebase';
+import { createWardrobeSheet, writeItemsToSheet, getSheetUrl, SheetNotFoundError } from '../lib/googleSheets';
 
 enum OperationType {
   CREATE = 'create',
@@ -76,6 +77,10 @@ interface WardrobeContextType {
   login: () => Promise<void>;
   logout: () => Promise<void>;
   categories: string[];
+  sheetId: string | null;
+  isSheetLoading: boolean;
+  sheetError: string | null;
+  openWardrobeSheet: () => Promise<void>;
 }
 
 const WardrobeContext = createContext<WardrobeContextType | undefined>(undefined);
@@ -86,6 +91,13 @@ export function WardrobeProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [isImporting, setIsImporting] = useState(false);
   const [customPalette, setCustomPalette] = useState<string[]>([]);
+  const [sheetId, setSheetId] = useState<string | null>(null);
+  const [isSheetLoading, setIsSheetLoading] = useState(false);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  // Google OAuth access token (Sheets/Drive scope), captured at sign-in time.
+  // Firebase only persists/refreshes the Firebase session, not this token, so it's
+  // held in memory only and won't survive a page reload.
+  const googleAccessTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
@@ -93,6 +105,9 @@ export function WardrobeProvider({ children }: { children: React.ReactNode }) {
       if (!currentUser) {
         setItems([]);
         setCustomPalette([]);
+        setSheetId(null);
+        setSheetError(null);
+        googleAccessTokenRef.current = null;
         setLoading(false);
       }
     });
@@ -129,6 +144,7 @@ export function WardrobeProvider({ children }: { children: React.ReactNode }) {
       if (snapshot.exists()) {
         const data = snapshot.data();
         setCustomPalette(data.customPalette || []);
+        setSheetId(data.sheetId || null);
       } else {
         // Initialize preferences if they don't exist
         setDoc(doc(db, prefsPath), { customPalette: [] }, { merge: true })
@@ -146,9 +162,73 @@ export function WardrobeProvider({ children }: { children: React.ReactNode }) {
 
   const login = async () => {
     try {
-      await signInWithPopup(auth, googleProvider);
+      const result = await signInWithPopup(auth, googleProvider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      googleAccessTokenRef.current = credential?.accessToken || null;
     } catch (error) {
       console.error("Login failed", error);
+    }
+  };
+
+  /**
+   * Opens the user's wardrobe Google Sheet, first refreshing it with the
+   * current items from Firestore. Creates the sheet on first use, or again
+   * if the old one was deleted. It's a fresh snapshot on every open, not a
+   * live sync: edits made in the sheet are not copied back into the app.
+   */
+  const openWardrobeSheet = async () => {
+    if (!user) return;
+
+    // Open the tab now, while we're still inside the click, so the browser
+    // doesn't block it as a popup; point it at the sheet once it's ready.
+    // Skip this if we need the Google sign-in popup first: browsers only allow
+    // one popup per click, and sign-in has to win.
+    const sheetWindow = googleAccessTokenRef.current ? window.open('about:blank', '_blank') : null;
+
+    setSheetError(null);
+    setIsSheetLoading(true);
+    try {
+      let token = googleAccessTokenRef.current;
+      if (!token) {
+        // No live Google access token in memory (e.g. the page was reloaded since
+        // sign-in) — re-authenticate to get a fresh one with the drive.file scope.
+        const result = await signInWithPopup(auth, googleProvider);
+        const credential = GoogleAuthProvider.credentialFromResult(result);
+        token = credential?.accessToken || null;
+        googleAccessTokenRef.current = token;
+      }
+      if (!token) {
+        throw new Error("Couldn't get a Google access token. Please try signing in again.");
+      }
+
+      let targetSheetId = sheetId;
+      if (targetSheetId) {
+        try {
+          await writeItemsToSheet(token, targetSheetId, items);
+        } catch (err) {
+          if (!(err instanceof SheetNotFoundError)) throw err;
+          targetSheetId = null; // the old sheet is gone; make a new one below
+        }
+      }
+      if (!targetSheetId) {
+        targetSheetId = await createWardrobeSheet(token, 'Mindful Wardrobe');
+        await writeItemsToSheet(token, targetSheetId, items);
+        await setDoc(doc(db, `users/${user.uid}/preferences/main`), { sheetId: targetSheetId }, { merge: true });
+        setSheetId(targetSheetId);
+      }
+
+      const url = getSheetUrl(targetSheetId);
+      if (sheetWindow && !sheetWindow.closed) {
+        sheetWindow.location.href = url;
+      } else if (!window.open(url, '_blank', 'noopener,noreferrer')) {
+        setSheetError('Your sheet is up to date, but the browser blocked the new tab. Click "View in Google Sheets" again to open it.');
+      }
+    } catch (error) {
+      sheetWindow?.close();
+      console.error("Failed to update/open wardrobe sheet", error);
+      setSheetError(error instanceof Error ? error.message : "Couldn't open Google Sheets. Please try again.");
+    } finally {
+      setIsSheetLoading(false);
     }
   };
 
@@ -393,7 +473,11 @@ export function WardrobeProvider({ children }: { children: React.ReactNode }) {
       cleanupPalette,
       login,
       logout,
-      categories 
+      categories,
+      sheetId,
+      isSheetLoading,
+      sheetError,
+      openWardrobeSheet,
     }}>
       {children}
     </WardrobeContext.Provider>

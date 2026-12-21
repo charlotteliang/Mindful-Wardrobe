@@ -14,6 +14,7 @@ service cloud.firestore {
     //   - useCases: array of strings (required)
     //   - brand: string (optional)
     //   - color: string (required)
+    //   - pattern: string, 1-40 chars (required; presets or custom)
     //   - quantity: number (required)
     //   - createdAt: number (required)
     //   - userId: string (required)
@@ -37,7 +38,6 @@ service cloud.firestore {
     }
 
     function isValidItem(data) {
-      let allowedPatterns = ['Solid', 'Stripes', 'Florals', 'Plaids', 'Herringbone', 'Polka Dots', 'Checked', 'Sparkles'];
       return data.keys().hasAll(['id', 'category', 'subCategory', 'useCases', 'color', 'pattern', 'quantity', 'createdAt', 'userId']) &&
              data.id is string &&
              data.category is string &&
@@ -45,7 +45,8 @@ service cloud.firestore {
              data.useCases is list &&
              data.color is string &&
              data.pattern is string &&
-             data.pattern in allowedPatterns &&
+             data.pattern.size() > 0 &&
+             data.pattern.size() <= 40 &&
              data.quantity is number &&
              data.createdAt is number &&
              data.userId == request.auth.uid &&

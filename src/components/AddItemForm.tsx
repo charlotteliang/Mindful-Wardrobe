@@ -7,7 +7,7 @@ import { UseCase, WardrobeItem } from '../types';
 import { X, Check, Plus, Palette } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '@/lib/utils';
-import { PRESET_COLORS } from '../constants';
+import { PRESET_COLORS, PRESET_PATTERNS, MAX_PATTERN_LENGTH } from '../constants';
 
 interface AddItemFormProps {
   onClose: () => void;
@@ -15,6 +15,13 @@ interface AddItemFormProps {
 }
 
 const MAX_PALETTE_SIZE = 23;
+
+// Format a timestamp as YYYY-MM-DD in local time, for <input type="date">
+const toDateInputValue = (ts: number) => {
+  const d = new Date(ts);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
 
 export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
   const { addItem, updateItem, categories, items } = useWardrobe();
@@ -37,9 +44,12 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
   const [color, setColor] = useState(initialItem?.color || '');
   const [isCustomColor, setIsCustomColor] = useState(false);
   const [pattern, setPattern] = useState<WardrobeItem['pattern']>(initialItem?.pattern || 'Solid');
+  const [isNewPattern, setIsNewPattern] = useState(false);
   const [quantity, setQuantity] = useState(initialItem?.quantity || 1);
   const [tags, setTags] = useState<string[]>(initialItem?.tags || []);
   const [tagInput, setTagInput] = useState('');
+  const initialDateAdded = initialItem?.createdAt ? toDateInputValue(initialItem.createdAt) : '';
+  const [dateAdded, setDateAdded] = useState(initialDateAdded);
 
   // Derive all unique tags from existing items
   const allExistingTags = useMemo(() => {
@@ -61,6 +71,15 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
       .map(i => i.subCategory);
     return Array.from(new Set(subs)).sort();
   }, [category, isNewCategory, items]);
+
+  // Presets first, then any custom patterns already used in the wardrobe
+  const availablePatterns = useMemo(() => {
+    const custom = items
+      .map(i => i.pattern)
+      .filter(p => p && !PRESET_PATTERNS.includes(p));
+    if (initialItem?.pattern && !PRESET_PATTERNS.includes(initialItem.pattern)) custom.push(initialItem.pattern);
+    return [...PRESET_PATTERNS, ...Array.from(new Set(custom)).sort()];
+  }, [items, initialItem]);
 
   // Derive available brands from all items
   const availableBrands = useMemo(() => {
@@ -87,6 +106,7 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (useCases.length === 0) return;
+    const finalPattern = pattern.trim() || 'Solid';
 
     setIsSubmitting(true);
     setError(null);
@@ -99,9 +119,14 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
           useCases,
           brand: brand || "", // Ensure brand is at least an empty string, not undefined
           color,
-          pattern,
+          pattern: finalPattern,
           quantity,
           tags,
+          // Only overwrite the timestamp if the date was actually changed.
+          // Use local noon so the date doesn't shift across time zones.
+          ...(dateAdded && dateAdded !== initialDateAdded
+            ? { createdAt: new Date(`${dateAdded}T12:00:00`).getTime() }
+            : {}),
         });
       } else {
         await addItem({
@@ -110,7 +135,7 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
           useCases,
           brand: brand || "", // Ensure brand is at least an empty string, not undefined
           color,
-          pattern,
+          pattern: finalPattern,
           quantity,
           tags,
         });
@@ -422,14 +447,14 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
           <div className="space-y-2">
             <Label>Pattern</Label>
             <div className="flex flex-wrap gap-2">
-              {(['Solid', 'Stripes', 'Florals', 'Plaids', 'Herringbone', 'Polka Dots', 'Checked', 'Sparkles'] as WardrobeItem['pattern'][]).map((p) => (
+              {availablePatterns.map((p) => (
                 <button
                   key={p}
                   type="button"
-                  onClick={() => setPattern(p)}
+                  onClick={() => { setPattern(p); setIsNewPattern(false); }}
                   className={cn(
                     "px-3 py-1.5 rounded-md text-xs font-medium transition-all border",
-                    pattern === p
+                    pattern === p && !isNewPattern
                       ? "bg-stone-900 text-white border-stone-900"
                       : "bg-white text-stone-500 border-stone-200 hover:border-stone-400"
                   )}
@@ -437,7 +462,35 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
                   {p}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => { setIsNewPattern(true); setPattern(''); }}
+                className={cn(
+                  "px-3 py-1.5 rounded-md text-xs font-medium transition-all border border-dashed",
+                  isNewPattern
+                    ? "bg-stone-900 text-white border-stone-900"
+                    : "bg-white text-stone-500 border-stone-300 hover:border-stone-400"
+                )}
+              >
+                + New Pattern
+              </button>
             </div>
+            {isNewPattern && (
+              <div className="flex gap-2">
+                <Input
+                  id="newPattern"
+                  value={pattern}
+                  onChange={(e) => setPattern(e.target.value)}
+                  placeholder="e.g. Animal Print, Paisley"
+                  maxLength={MAX_PATTERN_LENGTH}
+                  required
+                  autoFocus
+                />
+                <Button type="button" variant="ghost" onClick={() => { setIsNewPattern(false); setPattern(initialItem?.pattern || 'Solid'); }}>
+                  Cancel
+                </Button>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -530,6 +583,20 @@ export function AddItemForm({ onClose, initialItem }: AddItemFormProps) {
               </Button>
             </div>
           </div>
+
+          {initialItem && (
+            <div className="space-y-2">
+              <Label htmlFor="dateAdded">Date Added</Label>
+              <Input
+                id="dateAdded"
+                type="date"
+                value={dateAdded}
+                max={toDateInputValue(Date.now())}
+                onChange={(e) => setDateAdded(e.target.value)}
+                className="w-44"
+              />
+            </div>
+          )}
 
           <div className="pt-4 flex flex-col gap-3">
             {error && (

@@ -42,6 +42,26 @@ export function AnalyticsView() {
     };
   }, [items]);
 
+  // Items added per year (by Date Added), counting quantity like the other charts.
+  // Every year between the first and last is included so gaps show as zero.
+  const yearData = useMemo(() => {
+    const counts: Record<number, number> = {};
+    items.forEach(item => {
+      if (!item.createdAt) return;
+      const year = new Date(item.createdAt).getFullYear();
+      counts[year] = (counts[year] || 0) + (item.quantity || 1);
+    });
+    const years = Object.keys(counts).map(Number);
+    if (years.length === 0) return [];
+    const first = Math.min(...years);
+    const last = Math.max(...years);
+    const data = [];
+    for (let y = first; y <= last; y++) {
+      data.push({ year: String(y), value: counts[y] || 0 });
+    }
+    return data;
+  }, [items]);
+
   // Data for Color Distribution
   const colorData = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -62,7 +82,7 @@ export function AnalyticsView() {
     <div className="space-y-12 pb-24">
       <div className="flex flex-col gap-2">
         <h1 className="text-3xl font-serif font-medium text-stone-900">Wardrobe Analytics</h1>
-        <p className="text-stone-500">Visualizing your collection by brand and color.</p>
+        <p className="text-stone-500">Visualizing your collection by brand, color, and year added.</p>
       </div>
 
       {/* Summary Stats */}
@@ -182,6 +202,47 @@ export function AnalyticsView() {
             </ResponsiveContainer>
           </div>
         </div>
+      </div>
+
+      {/* Items Added Per Year */}
+      <div className="bg-white p-6 rounded-2xl border border-stone-200 shadow-sm space-y-6">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-xl font-serif italic text-stone-800">Items Added Per Year</h2>
+          <p className="text-sm text-stone-500">Based on each item's Date Added, including quantity.</p>
+        </div>
+        {yearData.length === 0 ? (
+          <p className="text-sm text-stone-500 py-12 text-center">No items with a date added yet.</p>
+        ) : (
+          <div className="h-[320px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={yearData} margin={{ top: 10, right: 10, left: -10, bottom: 5 }} barCategoryGap={2}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f5f5f4" />
+                <XAxis
+                  dataKey="year"
+                  axisLine={{ stroke: '#e7e5e4' }}
+                  tickLine={false}
+                  tick={{ fill: '#78716c', fontSize: 12 }}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  axisLine={false}
+                  tickLine={false}
+                  tick={{ fill: '#78716c', fontSize: 12 }}
+                />
+                <Tooltip
+                  cursor={{ fill: '#f5f5f4' }}
+                  formatter={(value) => [`${value} item${value === 1 ? '' : 's'}`, 'Added']}
+                  contentStyle={{
+                    borderRadius: '12px',
+                    border: '1px solid #e7e5e4',
+                    boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)'
+                  }}
+                />
+                <Bar dataKey="value" fill="#1c1917" radius={[4, 4, 0, 0]} maxBarSize={56} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
 
     </div>

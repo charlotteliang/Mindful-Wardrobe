@@ -1,5 +1,6 @@
 export type UseCase = 'Work' | 'Fun' | 'Active' | 'Lounge Wear';
-export type Pattern = 'Solid' | 'Stripes' | 'Florals' | 'Plaids' | 'Herringbone' | 'Polka Dots' | 'Checked' | 'Sparkles';
+// Free-form: the presets in PRESET_PATTERNS, plus any custom pattern the user adds.
+export type Pattern = string;
 
 export interface WardrobeItem {
   id: string;
